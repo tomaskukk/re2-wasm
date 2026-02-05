@@ -14,7 +14,7 @@
  */
 
 // eslint-disable-next-line node/no-unpublished-import
-import {WrappedRE2, InternalMatchResult} from '../wasm/re2';
+import {WrappedRE2, InternalMatchResult} from '../wasm/re2.js';
 
 export interface RE2ExecArray extends Array<string | undefined> {
   index: number;

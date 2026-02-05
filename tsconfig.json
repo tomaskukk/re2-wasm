@@ -5,6 +5,7 @@
     "outDir": "build",
     "lib": ["es2017"],
     "target": "es2017",
+    "module": "es2020",
     "moduleResolution": "node"
   },
   "include": [

@@ -4,17 +4,32 @@
   "keywords": [
     "regexp",
     "re2",
-    "wasm"
+    "wasm",
+    "browser"
   ],
   "description": "Google's RE2 library distributed as a WASM module",
   "homepage": "https://github.com/google/re2-wasm",
   "bugs": "https://github.com/google/re2-wasm/issues",
   "repository": "https://github.com/google/re2-wasm",
   "main": "build/src/re2.js",
+  "browser": "build/src/re2.browser.js",
+  "exports": {
+    ".": {
+      "browser": {
+        "import": "./build/src/re2.browser.js",
+        "default": "./build/src/re2.browser.js"
+      },
+      "node": {
+        "import": "./build/src/re2.js",
+        "require": "./build/src/re2.js"
+      },
+      "default": "./build/src/re2.js"
+    }
+  },
   "scripts": {
     "test": "node ./third_party/node-re2/tests/tests.js",
     "lint": "gts lint src/*.ts",
-    "clean": "gts clean",
+    "clean": "gts clean && make clean",
     "compile": "make -j12 && tsc && cp -r wasm build/",
     "fix": "gts fix src/*.ts",
     "prepare": "npm run compile",
@@ -35,6 +50,7 @@
   "files": [
     "src/*.ts",
     "wasm/re2.d.ts",
+    "wasm/re2.browser.d.ts",
     "build/**/*.{d.ts,js,js.map,wasm}"
   ],
   "types": "./build/src/re2.d.ts"
