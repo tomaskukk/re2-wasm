@@ -299,11 +299,6 @@ export class RE2 {
     return this.pattern;
   }
 
-  async internalSource() {
-    const wrapper = await this.wrapperPromise;
-    return wrapper.pattern();
-  }
-
   get flags() {
     return (
       (this._global ? 'g' : '') +
@@ -368,36 +363,14 @@ export class RE2 {
     return groups;
   }
 
-  async exec(input: string): Promise<RE2ExecArray | null> {
-    if (typeof input !== 'string') {
-      input = input + '';
-    }
-    // Use cached wrapper if available, otherwise await once
-    const wrapper = this.wrapper || (await this.wrapperPromise);
-    const startIndex = this.getMaybeStickyIndex();
-    const match = wrapper.match(input, startIndex, true);
-    this.maybeUpdateLastIndex(match, startIndex);
-    if (!this.isMatchSuccessful(match, startIndex)) {
-      return null;
-    }
-    const result: RE2ExecArray = [match.match, ...match.groups] as RE2ExecArray;
-    result.index = match.index;
-    result.input = input;
-    const groups = this.getNamedGroups(match);
-    if (Object.keys(groups).length > 0) {
-      result.groups = groups;
-    }
-    return result;
-  }
-
   /**
-   * Synchronous version of exec(). Only works after WASM is initialized.
-   * @throws Error if WASM is not ready. Call ready() first or use async exec().
+   * Execute the regex on the input string.
+   * @throws Error if WASM is not ready. Call await ready() first.
    */
-  execSync(input: string): RE2ExecArray | null {
+  exec(input: string): RE2ExecArray | null {
     if (!this.wrapper) {
       throw new Error(
-        'RE2 WASM not initialized. Call await re.ready() first or use async exec()'
+        'RE2 WASM not initialized. Call await re.ready() first before using RE2 methods.'
       );
     }
     if (typeof input !== 'string') {
@@ -419,26 +392,14 @@ export class RE2 {
     return result;
   }
 
-  async test(input: string): Promise<boolean> {
-    if (typeof input !== 'string') {
-      input = input + '';
-    }
-    // Use cached wrapper if available
-    const wrapper = this.wrapper || (await this.wrapperPromise);
-    const startIndex = this.getMaybeStickyIndex();
-    const match = wrapper.match(input, this.getMaybeStickyIndex(), false);
-    this.maybeUpdateLastIndex(match, startIndex);
-    return this.isMatchSuccessful(match, startIndex);
-  }
-
   /**
-   * Synchronous version of test(). Only works after WASM is initialized.
-   * @throws Error if WASM is not ready. Call ready() first or use async test().
+   * Test if the regex matches the input string.
+   * @throws Error if WASM is not ready. Call await ready() first.
    */
-  testSync(input: string): boolean {
+  test(input: string): boolean {
     if (!this.wrapper) {
       throw new Error(
-        'RE2 WASM not initialized. Call await re.ready() first or use async test()'
+        'RE2 WASM not initialized. Call await re.ready() first before using RE2 methods.'
       );
     }
     if (typeof input !== 'string') {
@@ -457,11 +418,16 @@ export class RE2 {
     );
   }
 
-  async [Symbol.match](input: string): Promise<RE2MatchArray | null> {
+  [Symbol.match](input: string): RE2MatchArray | null {
+    if (!this.wrapper) {
+      throw new Error(
+        'RE2 WASM not initialized. Call await re.ready() first before using RE2 methods.'
+      );
+    }
     if (typeof input !== 'string') {
       input = input + '';
     }
-    const wrapper = this.wrapper || (await this.wrapperPromise);
+    const wrapper = this.wrapper;
     if (this._global) {
       const result: string[] = [];
       let nextIndex = 0;
@@ -498,65 +464,28 @@ export class RE2 {
     }
   }
 
-  async match(input: string): Promise<RE2MatchArray | null> {
+  /**
+   * Match the regex against the input string.
+   * @throws Error if WASM is not ready. Call await ready() first.
+   */
+  match(input: string): RE2MatchArray | null {
     return this[Symbol.match](input);
   }
 
-  /**
-   * Synchronous version of match(). Only works after WASM is initialized.
-   * @throws Error if WASM is not ready. Call ready() first or use async match().
-   */
-  matchSync(input: string): RE2MatchArray | null {
+  *[(Symbol as SymbolConstructor & {matchAll?: symbol}).matchAll || Symbol()](
+    input: string
+  ): Generator<RE2MatchArray> {
     if (!this.wrapper) {
-      throw new Error('RE2 WASM not initialized. Call await re.ready() first');
+      throw new Error(
+        'RE2 WASM not initialized. Call await re.ready() first before using RE2 methods.'
+      );
     }
-    if (typeof input !== 'string') {
-      input = input + '';
-    }
-    if (this._global) {
-      const result: string[] = [];
-      let nextIndex = 0;
-      let success: boolean;
-      do {
-        const match = this.wrapper.match(input, nextIndex, false);
-        success =
-          match.index === nextIndex || (!this._sticky && match.index >= 0);
-        if (success) {
-          result.push(match.match);
-          nextIndex = match.index + match.match.length;
-        }
-      } while (success);
-      if (result.length === 0) {
-        return null;
-      } else {
-        return result;
-      }
-    } else {
-      const startIndex = this.getMaybeStickyIndex();
-      const match = this.wrapper.match(input, startIndex, true);
-      this.maybeUpdateLastIndex(match, startIndex);
-      if (!this.isMatchSuccessful(match, startIndex)) {
-        return null;
-      }
-      const result: RE2MatchArray = [match.match, ...match.groups];
-      result.index = match.index;
-      result.input = input;
-      const groups = this.getNamedGroups(match);
-      if (Object.keys(groups).length > 0) {
-        result.groups = groups;
-      }
-      return result;
-    }
-  }
-
-  async *[(Symbol as SymbolConstructor & {matchAll?: symbol}).matchAll ||
-    Symbol()](input: string): AsyncGenerator<RE2MatchArray> {
     const copy = new RE2(this);
     copy.lastIndex = this.lastIndex;
-    await copy.wrapperPromise; // Ensure wrapper is initialized
+    copy.wrapper = this.wrapper; // Share the initialized wrapper
 
     for (;;) {
-      const match = await copy.exec(input);
+      const match = copy.exec(input);
       if (match === null) {
         break;
       }
@@ -648,18 +577,23 @@ export class RE2 {
     }
   }
 
-  async [Symbol.replace](
+  [Symbol.replace](
     input: string,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     replacer: string | ((substring: string, ...args: any[]) => string)
-  ): Promise<string> {
+  ): string {
+    if (!this.wrapper) {
+      throw new Error(
+        'RE2 WASM not initialized. Call await re.ready() first before using RE2 methods.'
+      );
+    }
     if (typeof input !== 'string') {
       input = input + '';
     }
     if (typeof replacer !== 'function') {
       replacer = replacer + '';
     }
-    const wrapper = this.wrapper || (await this.wrapperPromise);
+    const wrapper = this.wrapper;
     if (this._global) {
       let result = '';
       let nextIndex = 0;
@@ -694,19 +628,28 @@ export class RE2 {
     }
   }
 
-  async replace(
+  /**
+   * Replace matches in the input string.
+   * @throws Error if WASM is not ready. Call await ready() first.
+   */
+  replace(
     input: string,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     replacer: string | ((substring: string, ...args: any[]) => string)
-  ): Promise<string> {
+  ): string {
     return this[Symbol.replace](input, replacer);
   }
 
-  async [Symbol.search](input: string): Promise<number> {
+  [Symbol.search](input: string): number {
+    if (!this.wrapper) {
+      throw new Error(
+        'RE2 WASM not initialized. Call await re.ready() first before using RE2 methods.'
+      );
+    }
     if (typeof input !== 'string') {
       input = input + '';
     }
-    const wrapper = this.wrapper || (await this.wrapperPromise);
+    const wrapper = this.wrapper;
     const result = wrapper.match(input, 0, false).index;
     if (this._sticky && result !== 0) {
       return -1;
@@ -715,18 +658,24 @@ export class RE2 {
     }
   }
 
-  async search(input: string): Promise<number> {
+  /**
+   * Search for the regex in the input string.
+   * @throws Error if WASM is not ready. Call await ready() first.
+   */
+  search(input: string): number {
     return this[Symbol.search](input);
   }
 
-  async [Symbol.split](
-    input: string,
-    limit?: number
-  ): Promise<(string | undefined)[]> {
+  [Symbol.split](input: string, limit?: number): (string | undefined)[] {
+    if (!this.wrapper) {
+      throw new Error(
+        'RE2 WASM not initialized. Call await re.ready() first before using RE2 methods.'
+      );
+    }
     if (typeof input !== 'string') {
       input = input + '';
     }
-    const wrapper = this.wrapper || (await this.wrapperPromise);
+    const wrapper = this.wrapper;
     const output = [];
     let nextIndex = 0;
     limit = limit ?? Infinity;
@@ -754,7 +703,11 @@ export class RE2 {
     return output;
   }
 
-  async split(input: string, limit?: number): Promise<(string | undefined)[]> {
+  /**
+   * Split the input string by the regex.
+   * @throws Error if WASM is not ready. Call await ready() first.
+   */
+  split(input: string, limit?: number): (string | undefined)[] {
     return this[Symbol.split](input, limit);
   }
 }
