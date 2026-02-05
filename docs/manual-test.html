@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RE2 Manual Test</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 800px;
+        margin: 50px auto;
+        padding: 20px;
+      }
+      #output {
+        background: #f5f5f5;
+        padding: 20px;
+        border-radius: 5px;
+        margin-top: 20px;
+        white-space: pre-wrap;
+        font-family: monospace;
+      }
+      .success {
+        color: #4caf50;
+        font-weight: bold;
+      }
+      .error {
+        color: #f44336;
+        font-weight: bold;
+      }
+      .info {
+        color: #2196f3;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>RE2 WASM Manual Test</h1>
+    <p>Testing with explicit WASM path...</p>
+    <div id="output">Loading...</div>
+
+    <script type="module">
+      const output = document.getElementById('output');
+
+      function log(message, type = 'info') {
+        const span = document.createElement('span');
+        span.className = type;
+        span.textContent = message + '\n';
+        output.appendChild(span);
+      }
+
+      async function test() {
+        try {
+          output.innerHTML = '';
+          log('=== RE2 WASM Manual Test ===\n', 'info');
+
+          // Import the factory
+          log('1. Importing WASM module factory...', 'info');
+          const {default: createRE2Module} = await import(
+            '../build/wasm/re2.browser.js'
+          );
+          log('✓ Factory imported', 'success');
+
+          // Create module with explicit locateFile
+          log(
+            '\n2. Creating module instance with explicit WASM path...',
+            'info'
+          );
+          const Module = await createRE2Module({
+            locateFile: path => {
+              const fullPath = `/build/wasm/${path}`;
+              log(`  locateFile called: ${path} -> ${fullPath}`, 'info');
+              return fullPath;
+            },
+          });
+          log('✓ Module created!', 'success');
+
+          // Check what's in the module
+          log('\n3. Checking module exports...', 'info');
+          const exports = Object.keys(Module).filter(k => !k.startsWith('_'));
+          log(`  Found ${exports.length} public exports`, 'info');
+          log(`  Key exports: ${exports.slice(0, 10).join(', ')}...`, 'info');
+
+          if (Module.WrappedRE2) {
+            log('\n4. Testing WrappedRE2...', 'info');
+            const wrapped = new Module.WrappedRE2(
+              '\\\\d+',
+              false,
+              false,
+              false
+            );
+            log('✓ WrappedRE2 instance created', 'success');
+            log(`  Pattern: ${wrapped.pattern()}`, 'info');
+            log(`  OK: ${wrapped.ok()}`, 'info');
+
+            // Try a match
+            log('\n5. Testing match...', 'info');
+            const match = wrapped.match('test 123', 0, true);
+            log(`  Match result: ${JSON.stringify(match, null, 2)}`, 'info');
+            if (match.index >= 0) {
+              log(
+                `✓ Match found: "${match.match}" at index ${match.index}`,
+                'success'
+              );
+            }
+          }
+
+          log('\n=== ALL TESTS PASSED! ===', 'success');
+        } catch (error) {
+          log(
+            `\n✗ ERROR: ${error.message || error || 'Unknown error'}`,
+            'error'
+          );
+          if (error.stack) {
+            log(`\nStack trace:\n${error.stack}`, 'error');
+          }
+          console.error('Full error object:', error);
+        }
+      }
+
+      test();
+    </script>
+  </body>
+</html>

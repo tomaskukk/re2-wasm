@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RE2 Performance Comparison - Native vs RE2JS vs RE2 WASM</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+          sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        padding: 20px;
+      }
+      .container {
+        max-width: 1400px;
+        margin: 0 auto;
+        background: white;
+        border-radius: 10px;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        overflow: hidden;
+      }
+      header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 40px;
+        text-align: center;
+      }
+      h1 {
+        font-size: 2.5em;
+        margin-bottom: 10px;
+      }
+      .subtitle {
+        font-size: 1.1em;
+        opacity: 0.9;
+      }
+      .content {
+        padding: 40px;
+      }
+
+      .test-section {
+        background: #f8f9fa;
+        padding: 25px;
+        border-radius: 8px;
+        margin: 20px 0;
+      }
+      .test-section h2 {
+        color: #667eea;
+        margin-bottom: 15px;
+        font-size: 1.5em;
+      }
+
+      .controls {
+        display: flex;
+        gap: 10px;
+        margin: 20px 0;
+        flex-wrap: wrap;
+      }
+      button {
+        background: #667eea;
+        color: white;
+        padding: 12px 25px;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 16px;
+        transition: all 0.3s;
+      }
+      button:hover {
+        background: #5568d3;
+        transform: translateY(-2px);
+      }
+      button:disabled {
+        background: #ccc;
+        cursor: not-allowed;
+        transform: none;
+      }
+      button.run-all {
+        background: #4caf50;
+      }
+      button.run-all:hover {
+        background: #45a049;
+      }
+
+      .results {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+        gap: 20px;
+        margin-top: 20px;
+      }
+      .result-card {
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      }
+      .result-card h3 {
+        color: #333;
+        margin-bottom: 10px;
+        font-size: 1.2em;
+      }
+      .metric {
+        display: flex;
+        justify-content: space-between;
+        padding: 10px 0;
+        border-bottom: 1px solid #eee;
+      }
+      .metric:last-child {
+        border-bottom: none;
+      }
+      .metric-label {
+        color: #666;
+      }
+      .metric-value {
+        font-weight: bold;
+        font-family: monospace;
+      }
+
+      .winner {
+        background: linear-gradient(135deg, #4caf50 0%, #45a049 100%);
+        color: white;
+      }
+      .winner h3 {
+        color: white;
+      }
+      .winner .metric-label {
+        color: rgba(255, 255, 255, 0.9);
+      }
+      .winner .metric-value {
+        color: white;
+      }
+
+      .loser {
+        background: #ffeef0;
+      }
+
+      .comparison {
+        background: #e3f2fd;
+        padding: 15px;
+        margin-top: 15px;
+        border-radius: 5px;
+        border-left: 4px solid #2196f3;
+      }
+      .comparison strong {
+        color: #1976d2;
+      }
+
+      .warning {
+        background: #fff3cd;
+        border-left: 4px solid #ffc107;
+        padding: 15px;
+        margin: 15px 0;
+        border-radius: 4px;
+      }
+
+      .info-box {
+        background: #e8f5e9;
+        border-left: 4px solid #4caf50;
+        padding: 20px;
+        margin: 20px 0;
+        border-radius: 4px;
+      }
+      .info-box h3 {
+        color: #2e7d32;
+        margin-bottom: 10px;
+      }
+
+      .chart {
+        width: 100%;
+        height: 200px;
+        background: white;
+        border-radius: 5px;
+        padding: 10px;
+        margin: 10px 0;
+        display: flex;
+        align-items: flex-end;
+        gap: 20px;
+        justify-content: center;
+      }
+      .bar-container {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        max-width: 150px;
+      }
+        .bar {
+          width: 100%;
+          background: #667eea;
+          border-radius: 5px 5px 0 0;
+          transition: height 0.5s;
+          position: relative;
+        }
+        .bar.native {
+          background: #ff9800;
+        }
+        .bar.re2js {
+          background: #9c27b0;
+        }
+        .bar.wasm {
+          background: #4caf50;
+        }
+      .bar-label {
+        margin-top: 10px;
+        font-size: 0.9em;
+        font-weight: bold;
+        text-align: center;
+      }
+      .bar-value {
+        position: absolute;
+        top: -25px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 0.8em;
+        font-weight: bold;
+        white-space: nowrap;
+      }
+
+      .progress {
+        width: 100%;
+        height: 4px;
+        background: #e0e0e0;
+        border-radius: 2px;
+        overflow: hidden;
+        margin: 10px 0;
+      }
+      .progress-bar {
+        height: 100%;
+        background: linear-gradient(90deg, #667eea 0%, #4caf50 100%);
+        width: 0%;
+        transition: width 0.3s;
+      }
+
+      .code {
+        background: #f4f4f4;
+        padding: 10px;
+        border-radius: 5px;
+        font-family: monospace;
+        font-size: 0.9em;
+        margin: 10px 0;
+        overflow-x: auto;
+      }
+
+      .speedup {
+        display: inline-block;
+        background: #4caf50;
+        color: white;
+        padding: 5px 10px;
+        border-radius: 15px;
+        font-size: 0.9em;
+        font-weight: bold;
+        margin-left: 10px;
+      }
+      .slowdown {
+        background: #ff9800;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+        <header>
+            <h1>⚡ Performance Comparison</h1>
+            <div class="subtitle">Native Regex vs RE2JS vs RE2 WASM</div>
+        </header>
+
+      <div class="content">
+            <div class="info-box">
+          <h3>📊 What This Tests</h3>
+          <p>
+            <strong>Native Regex</strong>: JavaScript's built-in regex engine -
+            very fast for simple patterns, vulnerable to ReDoS
+          </p>
+          <p>
+            <strong>RE2 WASM</strong>: Google's RE2 engine compiled to
+            WebAssembly - C++ performance, ReDoS protection, WASM overhead
+          </p>
+          <p>
+            <strong>RE2JS</strong>: Pure JavaScript port of RE2 -
+            no WASM overhead, ReDoS protection, middle ground performance
+          </p>
+          <p style="margin-top: 10px">
+            <em
+              >Note: Both RE2 implementations prevent exponential backtracking, making them safer for
+              user-provided patterns.</em
+            >
+          </p>
+        </div>
+
+        <div class="warning">
+          <h3>⚠️ Expected Results</h3>
+          <p><strong>Native regex will be fastest for simple patterns.</strong> This is expected!</p>
+          <p style="margin-top: 10px;"><strong>Performance Ranking (typically):</strong></p>
+          <ul style="margin-left: 20px; margin-top: 5px; line-height: 1.6;">
+            <li>🥇 <strong>Native Regex:</strong> Fastest for simple patterns, but ReDoS vulnerable</li>
+            <li>🥈 <strong>RE2JS:</strong> Middle ground - pure JS, no WASM overhead, ReDoS safe</li>
+            <li>🥉 <strong>RE2 WASM:</strong> Slowest simple patterns (WASM overhead), fastest complex patterns (compiled C++)</li>
+          </ul>
+          <p style="margin-top: 10px;"><strong>But for ReDoS patterns (Test 4):</strong></p>
+          <ul style="margin-left: 20px; margin-top: 5px; line-height: 1.6;">
+            <li>❌ <strong>Native:</strong> TIMEOUT (hangs)</li>
+            <li>✅ <strong>RE2JS & RE2 WASM:</strong> Both complete safely</li>
+          </ul>
+          <p style="margin-top: 15px; font-size: 0.95em;">
+            <strong>When to use each:</strong><br>
+            • <strong>Native:</strong> Hardcoded simple patterns you control<br>
+            • <strong>RE2JS:</strong> User patterns, smaller bundle, pure JS<br>
+            • <strong>RE2 WASM:</strong> User patterns, best for complex patterns on large inputs
+          </p>
+        </div>
+
+        <div class="controls">
+          <button class="run-all" onclick="runAllTests()">
+            🚀 Run All Benchmarks
+          </button>
+          <button onclick="runTest('re2jsExample')">📚 RE2JS Example</button>
+          <button onclick="runTest('simple')">Test 1: Simple Pattern</button>
+          <button onclick="runTest('complex')">Test 2: Complex Pattern</button>
+          <button onclick="runTest('repeated')">
+            Test 3: Repeated Operations
+          </button>
+          <button onclick="runTest('redos')">Test 4: ReDoS Pattern</button>
+          <button onclick="runTest('redosFromDocs')">📚 RE2JS ReDoS Example</button>
+        </div>
+
+        <div id="progress" style="display: none">
+          <p>Running tests...</p>
+          <div class="progress">
+            <div class="progress-bar" id="progressBar"></div>
+          </div>
+        </div>
+
+        <div id="results"></div>
+      </div>
+    </div>
+
+    <script type="module">
+      // Preload WASM
+      console.log('Loading RE2 WASM...');
+      const loadStart = performance.now();
+      const wasmResponse = await fetch('../build/wasm/re2.browser.wasm');
+      const wasmBinary = await wasmResponse.arrayBuffer();
+      const {default: createRE2Module} = await import(
+        '../build/wasm/re2.browser.js'
+      );
+      await createRE2Module({wasmBinary});
+      const {RE2} = await import('../build/src/re2.browser.js');
+      const loadTime = performance.now() - loadStart;
+      console.log(`✅ RE2 WASM loaded in ${loadTime.toFixed(2)}ms`);
+
+      // Load RE2JS from node_modules
+      console.log('Loading RE2JS...');
+      const re2jsLoadStart = performance.now();
+      const {RE2JS} = await import('../node_modules/re2js/build/index.esm.js');
+      const re2jsLoadTime = performance.now() - re2jsLoadStart;
+      console.log(`✅ RE2JS loaded in ${re2jsLoadTime.toFixed(2)}ms`);
+      console.log('RE2JS compile method:', typeof RE2JS.compile);
+
+      window.RE2 = RE2;
+      window.RE2JS = RE2JS;
+      window.testsRunning = false;
+
+      const tests = {
+        re2jsExample: {
+          name: 'RE2JS Benchmark (from docs)',
+          description: 'Official RE2JS performance example - simple pattern',
+          pattern: 'a+',
+          flags: 'u',
+          input: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!',
+          iterations: 10000,
+          operation: 'test',
+        },
+        simple: {
+          name: 'Simple Pattern Matching',
+          description: 'Testing basic digit extraction',
+          pattern: '\\d+',
+          flags: 'gu',
+          input: 'Phone: 555-1234, ZIP: 90210, Year: 2024',
+          iterations: 10000,
+          operation: 'match',
+        },
+        complex: {
+          name: 'Complex Email Pattern',
+          description: 'Testing email validation with capture groups',
+          pattern: '^([a-zA-Z0-9._%+-]+)@([a-zA-Z0-9.-]+)\\.([a-zA-Z]{2,})$',
+          flags: 'u',
+          input: 'user.name+tag@example.co.uk',
+          iterations: 5000,
+          operation: 'test',
+        },
+        repeated: {
+          name: 'High Volume Operations',
+          description: 'Testing performance with many iterations',
+          pattern: '\\b\\w+\\b',
+          flags: 'gu',
+          input: 'The quick brown fox jumps over the lazy dog',
+          iterations: 50000,
+          operation: 'match',
+        },
+        redos: {
+          name: 'ReDoS Pattern (Catastrophic Backtracking)',
+          description: 'Pattern that causes exponential time in native regex',
+          pattern: '(a+)+b',
+          flags: 'u',
+          input: 'a'.repeat(25),
+          iterations: 100,
+          operation: 'test',
+          warning: true,
+        },
+        redosFromDocs: {
+          name: 'ReDoS from RE2JS Docs',
+          description: 'Official RE2JS ReDoS example - nested quantifiers',
+          pattern: '([a-z]+)+$',
+          flags: 'u',
+          input: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!',
+          iterations: 100,
+          operation: 'test',
+          warning: true,
+        },
+      };
+
+      async function runTest(testKey) {
+        if (window.testsRunning) {
+          alert('Tests are already running!');
+          return;
+        }
+
+        window.testsRunning = true;
+        const test = tests[testKey];
+        const resultsDiv = document.getElementById('results');
+
+        // Show progress
+        document.getElementById('progress').style.display = 'block';
+        document.getElementById('progressBar').style.width = '0%';
+
+        // Disable all buttons
+        document
+          .querySelectorAll('button')
+          .forEach(btn => (btn.disabled = true));
+
+        try {
+          resultsDiv.innerHTML = `
+                    <div class="test-section">
+                        <h2>${test.name}</h2>
+                        <p>${test.description}</p>
+                        ${
+                          test.warning
+                            ? '<div class="warning">⚠️ <strong>Warning:</strong> This pattern may hang native regex for several seconds!</div>'
+                            : ''
+                        }
+                        <div class="code">
+                            <strong>Pattern:</strong> /${test.pattern}/${
+            test.flags
+          }<br>
+                            <strong>Input:</strong> ${
+                              test.input.length > 100
+                                ? test.input.substring(0, 100) + '...'
+                                : test.input
+                            }<br>
+                            <strong>Iterations:</strong> ${test.iterations.toLocaleString()}<br>
+                            <strong>Operation:</strong> ${test.operation}()
+                        </div>
+                        <p><em>Running benchmark...</em></p>
+                    </div>
+                `;
+
+          await new Promise(resolve => setTimeout(resolve, 100));
+          document.getElementById('progressBar').style.width = '20%';
+
+          // Test RE2 WASM
+          const re2 = new RE2(test.pattern, test.flags);
+          const re2Start = performance.now();
+
+          for (let i = 0; i < test.iterations; i++) {
+            if (test.operation === 'match') {
+              await re2.match(test.input);
+            } else if (test.operation === 'test') {
+              await re2.test(test.input);
+            }
+          }
+
+          const re2Time = performance.now() - re2Start;
+          document.getElementById('progressBar').style.width = '40%';
+
+          await new Promise(resolve => setTimeout(resolve, 100));
+
+          // Test RE2JS (uses Java-style pattern/matcher API)
+          let re2jsFlags = 0;
+          if (test.flags.includes('i')) re2jsFlags |= RE2JS.CASE_INSENSITIVE;
+          if (test.flags.includes('m')) re2jsFlags |= RE2JS.MULTILINE;
+          if (test.flags.includes('s')) re2jsFlags |= RE2JS.DOTALL;
+          
+          const re2jsPattern = RE2JS.compile(test.pattern, re2jsFlags);
+          const re2jsStart = performance.now();
+
+          for (let i = 0; i < test.iterations; i++) {
+            if (test.operation === 'match') {
+              // match() operation - find all matches
+              const matcher = re2jsPattern.matcher(test.input);
+              const matches = [];
+              while (matcher.find()) {
+                matches.push(matcher.group());
+              }
+            } else if (test.operation === 'test') {
+              // test() operation - check if pattern matches
+              const matcher = re2jsPattern.matcher(test.input);
+              matcher.find();
+            }
+          }
+
+          const re2jsTime = performance.now() - re2jsStart;
+          document.getElementById('progressBar').style.width = '60%';
+
+          await new Promise(resolve => setTimeout(resolve, 100));
+
+          // Test Native Regex
+          let nativeTime;
+          let nativeTimeout = false;
+
+          if (test.warning) {
+            // For ReDoS patterns, use timeout
+            nativeTime = await Promise.race([
+              (async () => {
+                const native = new RegExp(test.pattern, test.flags);
+                const nativeStart = performance.now();
+
+                for (let i = 0; i < test.iterations; i++) {
+                  if (test.operation === 'match') {
+                    test.input.match(native);
+                  } else if (test.operation === 'test') {
+                    native.test(test.input);
+                  }
+                }
+
+                return performance.now() - nativeStart;
+              })(),
+              new Promise((_, reject) =>
+                setTimeout(() => reject('TIMEOUT'), 5000)
+              ),
+            ]).catch(() => {
+              nativeTimeout = true;
+              return 5000;
+            });
+          } else {
+            const native = new RegExp(test.pattern, test.flags);
+            const nativeStart = performance.now();
+
+            for (let i = 0; i < test.iterations; i++) {
+              if (test.operation === 'match') {
+                test.input.match(native);
+              } else if (test.operation === 'test') {
+                native.test(test.input);
+              }
+            }
+
+            nativeTime = performance.now() - nativeStart;
+          }
+
+          document.getElementById('progressBar').style.width = '100%';
+
+          // Calculate metrics for all three
+          const re2AvgMs = re2Time / test.iterations;
+          const re2jsAvgMs = re2jsTime / test.iterations;
+          const nativeAvgMs = nativeTimeout
+            ? 'TIMEOUT'
+            : nativeTime / test.iterations;
+          
+          const re2OpsPerSec = Math.round(1000 / re2AvgMs);
+          const re2jsOpsPerSec = Math.round(1000 / re2jsAvgMs);
+          const nativeOpsPerSec = nativeTimeout
+            ? 0
+            : Math.round(1000 / nativeAvgMs);
+
+          // Determine winner
+          const times = {
+            'Native Regex': nativeTimeout ? Infinity : nativeTime,
+            'RE2 WASM': re2Time,
+            'RE2JS': re2jsTime
+          };
+          const winner = Object.keys(times).reduce((a, b) => times[a] < times[b] ? a : b);
+
+          // Display results
+          const maxTime = nativeTimeout
+            ? Math.max(re2Time, re2jsTime)
+            : Math.max(re2Time, nativeTime, re2jsTime);
+          const re2BarHeight = (re2Time / maxTime) * 150;
+          const re2jsBarHeight = (re2jsTime / maxTime) * 150;
+          const nativeBarHeight = nativeTimeout
+            ? 150
+            : (nativeTime / maxTime) * 150;
+
+          resultsDiv.innerHTML = `
+                    <div class="test-section">
+                        <h2>${test.name}</h2>
+                        <p>${test.description}</p>
+                        <div class="code">
+                            <strong>Pattern:</strong> /${test.pattern}/${
+            test.flags
+          }<br>
+                            <strong>Input:</strong> ${
+                              test.input.length > 100
+                                ? test.input.substring(0, 100) + '...'
+                                : test.input
+                            }<br>
+                            <strong>Iterations:</strong> ${test.iterations.toLocaleString()}
+                        </div>
+
+                        <div class="chart">
+                            <div class="bar-container">
+                                <div class="bar native" style="height: ${nativeBarHeight}px">
+                                    <div class="bar-value">${
+                                      nativeTimeout
+                                        ? 'TIMEOUT'
+                                        : nativeTime.toFixed(2) + 'ms'
+                                    }</div>
+                                </div>
+                                <div class="bar-label">Native Regex</div>
+                            </div>
+                            <div class="bar-container">
+                                <div class="bar re2js" style="height: ${re2jsBarHeight}px;">
+                                    <div class="bar-value">${re2jsTime.toFixed(2)}ms</div>
+                                </div>
+                                <div class="bar-label">RE2JS</div>
+                            </div>
+                            <div class="bar-container">
+                                <div class="bar wasm" style="height: ${re2BarHeight}px">
+                                    <div class="bar-value">${re2Time.toFixed(2)}ms</div>
+                                </div>
+                                <div class="bar-label">RE2 WASM</div>
+                            </div>
+                        </div>
+
+                        <div class="results">
+                            <div class="result-card ${
+                              winner === 'Native Regex' ? 'winner' : 'loser'
+                            }">
+                                <h3>⚡ Native Regex</h3>
+                                <div class="metric">
+                                    <span class="metric-label">Total Time</span>
+                                    <span class="metric-value">${
+                                      nativeTimeout
+                                        ? 'TIMEOUT (>5s)'
+                                        : nativeTime.toFixed(2) + ' ms'
+                                    }</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric-label">Average</span>
+                                    <span class="metric-value">${
+                                      nativeTimeout
+                                        ? 'N/A'
+                                        : nativeAvgMs.toFixed(4) + ' ms/op'
+                                    }</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric-label">Throughput</span>
+                                    <span class="metric-value">${
+                                      nativeTimeout
+                                        ? '0'
+                                        : nativeOpsPerSec.toLocaleString()
+                                    } ops/sec</span>
+                                </div>
+                                ${
+                                  winner === 'Native Regex'
+                                    ? '<div class="metric"><span class="metric-label">🏆 Winner!</span></div>'
+                                    : ''
+                                }
+                            </div>
+
+                            <div class="result-card ${
+                              winner === 'RE2JS' ? 'winner' : 'loser'
+                            }">
+                                <h3>💜 RE2JS (Pure JS)</h3>
+                                <div class="metric">
+                                    <span class="metric-label">Total Time</span>
+                                    <span class="metric-value">${re2jsTime.toFixed(2)} ms</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric-label">Average</span>
+                                    <span class="metric-value">${re2jsAvgMs.toFixed(4)} ms/op</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric-label">Throughput</span>
+                                    <span class="metric-value">${re2jsOpsPerSec.toLocaleString()} ops/sec</span>
+                                </div>
+                                ${
+                                  winner === 'RE2JS'
+                                    ? '<div class="metric"><span class="metric-label">🏆 Winner!</span></div>'
+                                    : ''
+                                }
+                            </div>
+
+                            <div class="result-card ${
+                              winner === 'RE2 WASM' ? 'winner' : 'loser'
+                            }">
+                                <h3>🚀 RE2 WASM (C++)</h3>
+                                <div class="metric">
+                                    <span class="metric-label">Total Time</span>
+                                    <span class="metric-value">${re2Time.toFixed(2)} ms</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric-label">Average</span>
+                                    <span class="metric-value">${re2AvgMs.toFixed(4)} ms/op</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric-label">Throughput</span>
+                                    <span class="metric-value">${re2OpsPerSec.toLocaleString()} ops/sec</span>
+                                </div>
+                                ${
+                                  winner === 'RE2 WASM'
+                                    ? '<div class="metric"><span class="metric-label">🏆 Winner!</span></div>'
+                                    : ''
+                                }
+                            </div>
+                        </div>
+
+                        <div class="comparison">
+                            <strong>📊 Results:</strong> 
+                            ${
+                              nativeTimeout
+                                ? '<strong style="color: #4CAF50;">Both RE2 implementations completed successfully while Native Regex timed out!</strong> This demonstrates RE2\'s ReDoS protection.'
+                                : `
+                                <div style="margin-top: 10px;">
+                                  <strong>🏆 Winner: ${winner}</strong><br>
+                                  <div style="margin-top: 8px; font-size: 0.95em;">
+                                    Performance ranking:<br>
+                                    1️⃣ ${winner} - ${times[winner].toFixed(2)}ms<br>
+                                    2️⃣ ${Object.keys(times).filter(k => k !== winner && times[k] !== Math.max(...Object.values(times).filter(v => v !== Infinity)))[0]} - ${Object.values(times).filter((v, i) => Object.keys(times)[i] !== winner && v !== Math.max(...Object.values(times).filter(v => v !== Infinity)))[0].toFixed(2)}ms<br>
+                                    3️⃣ ${Object.keys(times).reduce((a, b) => times[a] > times[b] && times[a] !== Infinity ? a : b)} - ${Math.max(...Object.values(times).filter(v => v !== Infinity)).toFixed(2)}ms
+                                  </div>
+                                  <div style="margin-top: 10px;">
+                                    <strong>Speed comparison:</strong><br>
+                                    • Native vs RE2JS: ${nativeTime < re2jsTime ? (re2jsTime/nativeTime).toFixed(1) + 'x slower' : (nativeTime/re2jsTime).toFixed(1) + 'x faster'}<br>
+                                    • Native vs RE2 WASM: ${nativeTime < re2Time ? (re2Time/nativeTime).toFixed(1) + 'x slower' : (nativeTime/re2Time).toFixed(1) + 'x faster'}<br>
+                                    • RE2JS vs RE2 WASM: ${re2jsTime < re2Time ? (re2Time/re2jsTime).toFixed(1) + 'x slower' : (re2jsTime/re2Time).toFixed(1) + 'x faster'}
+                                  </div>
+                                </div>
+                                `
+                            }
+                        </div>
+
+                        ${
+                          test.warning && !nativeTimeout
+                            ? '<div class="warning">⚠️ <strong>Note:</strong> Native regex completed but may hang with slightly longer input. RE2 provides guaranteed linear time complexity.</div>'
+                            : ''
+                        }
+                    </div>
+                `;
+        } catch (error) {
+          resultsDiv.innerHTML = `
+                    <div class="test-section">
+                        <h2>Error</h2>
+                        <div class="warning">
+                            <strong>Test failed:</strong> ${error.message}
+                        </div>
+                    </div>
+                `;
+        } finally {
+          document.getElementById('progress').style.display = 'none';
+          document
+            .querySelectorAll('button')
+            .forEach(btn => (btn.disabled = false));
+          window.testsRunning = false;
+        }
+      }
+
+      async function runAllTests() {
+        for (const testKey of Object.keys(tests)) {
+          await runTest(testKey);
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+      }
+
+      window.runTest = runTest;
+      window.runAllTests = runAllTests;
+    </script>
+  </body>
+</html>

@@ -53,5 +53,8 @@
     "wasm/re2.browser.d.ts",
     "build/**/*.{d.ts,js,js.map,wasm}"
   ],
-  "types": "./build/src/re2.d.ts"
+  "types": "./build/src/re2.d.ts",
+  "dependencies": {
+    "re2js": "^1.2.1"
+  }
 }

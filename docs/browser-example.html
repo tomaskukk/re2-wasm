@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RE2 WASM Browser Example</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 800px;
+        margin: 50px auto;
+        padding: 20px;
+      }
+      .example {
+        background: #f5f5f5;
+        padding: 20px;
+        margin: 20px 0;
+        border-radius: 5px;
+      }
+      input,
+      textarea {
+        width: 100%;
+        padding: 10px;
+        margin: 10px 0;
+        box-sizing: border-box;
+      }
+      button {
+        background: #4caf50;
+        color: white;
+        padding: 10px 20px;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #45a049;
+      }
+      .result {
+        background: white;
+        padding: 15px;
+        margin-top: 10px;
+        border-left: 4px solid #4caf50;
+      }
+      .error {
+        border-left-color: #f44336;
+        color: #f44336;
+      }
+      pre {
+        background: #f9f9f9;
+        padding: 10px;
+        overflow-x: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>RE2 WASM Browser Example</h1>
+    <p>
+      This example demonstrates using RE2 regex engine in the browser via
+      WebAssembly.
+    </p>
+
+    <div class="example">
+      <h2>Test Regex</h2>
+      <label for="pattern">Pattern:</label>
+      <input
+        type="text"
+        id="pattern"
+        value="\d+"
+        placeholder="Enter regex pattern"
+      />
+
+      <label for="flags">Flags:</label>
+      <input type="text" id="flags" value="gu" placeholder="e.g., gu, iu" />
+
+      <label for="testString">Test String:</label>
+      <textarea id="testString" rows="3" placeholder="Enter text to match">
+Hello 123 World 456</textarea
+      >
+
+      <button onclick="testExec()">Test exec()</button>
+      <button onclick="testMatch()">Test match()</button>
+      <button onclick="testTest()">Test test()</button>
+      <button onclick="testReplace()">Test replace()</button>
+
+      <div id="result" class="result" style="display: none">
+        <strong>Result:</strong>
+        <pre id="resultContent"></pre>
+      </div>
+    </div>
+
+    <div class="example">
+      <h2>ReDoS Protection Demo</h2>
+      <p>
+        Try a potentially vulnerable regex pattern with "evil" input. RE2
+        protects against ReDoS attacks.
+      </p>
+      <button onclick="testReDoS()">Test ReDoS Protection</button>
+      <div id="redosResult" class="result" style="display: none">
+        <pre id="redosContent"></pre>
+      </div>
+    </div>
+
+    <script type="module">
+      // Preload the WASM binary for browser compatibility
+      const wasmResponse = await fetch('../build/wasm/re2.browser.wasm');
+      const wasmBinary = await wasmResponse.arrayBuffer();
+
+      // Create module with preloaded WASM
+      const {default: createRE2Module} = await import(
+        '../build/wasm/re2.browser.js'
+      );
+      window.wasmModule = await createRE2Module({wasmBinary});
+
+      // Now import and use RE2
+      const {RE2} = await import('../build/src/re2.browser.js');
+
+      // Make RE2 available globally for the example functions
+      window.RE2 = RE2;
+
+      console.log('✅ RE2 WASM loaded successfully!');
+      console.log(
+        'Module exports:',
+        Object.keys(window.wasmModule).filter(k => !k.startsWith('_'))
+      );
+
+      window.testExec = async function () {
+        try {
+          const pattern = document.getElementById('pattern').value;
+          const flags = document.getElementById('flags').value;
+          const testString = document.getElementById('testString').value;
+
+          const re = new RE2(pattern, flags);
+          const result = await re.exec(testString);
+
+          showResult(JSON.stringify(result, null, 2));
+        } catch (error) {
+          showResult(error.message, true);
+        }
+      };
+
+      window.testMatch = async function () {
+        try {
+          const pattern = document.getElementById('pattern').value;
+          const flags = document.getElementById('flags').value;
+          const testString = document.getElementById('testString').value;
+
+          const re = new RE2(pattern, flags);
+          const result = await re.match(testString);
+
+          showResult(JSON.stringify(result, null, 2));
+        } catch (error) {
+          showResult(error.message, true);
+        }
+      };
+
+      window.testTest = async function () {
+        try {
+          const pattern = document.getElementById('pattern').value;
+          const flags = document.getElementById('flags').value;
+          const testString = document.getElementById('testString').value;
+
+          const re = new RE2(pattern, flags);
+          const result = await re.test(testString);
+
+          showResult(`Match ${result ? 'found' : 'not found'}: ${result}`);
+        } catch (error) {
+          showResult(error.message, true);
+        }
+      };
+
+      window.testReplace = async function () {
+        try {
+          const pattern = document.getElementById('pattern').value;
+          const flags = document.getElementById('flags').value;
+          const testString = document.getElementById('testString').value;
+
+          const re = new RE2(pattern, flags);
+          const result = await re.replace(testString, '[MATCH]');
+
+          showResult(result);
+        } catch (error) {
+          showResult(error.message, true);
+        }
+      };
+
+      window.testReDoS = async function () {
+        const resultDiv = document.getElementById('redosResult');
+        const contentDiv = document.getElementById('redosContent');
+        resultDiv.style.display = 'block';
+        resultDiv.classList.remove('error');
+
+        try {
+          contentDiv.textContent =
+            'Testing with potentially vulnerable pattern...\n';
+
+          // A pattern that could cause exponential backtracking in standard regex
+          const evilPattern = '(a+)+';
+          const evilInput = 'a'.repeat(30) + 'b';
+
+          const startTime = performance.now();
+          const re = new RE2(evilPattern, 'u');
+          const result = await re.test(evilInput);
+          const endTime = performance.now();
+
+          contentDiv.textContent += `Pattern: ${evilPattern}\n`;
+          contentDiv.textContent += `Input: ${'a'.repeat(30)}b\n`;
+          contentDiv.textContent += `Result: ${result}\n`;
+          contentDiv.textContent += `Time: ${(endTime - startTime).toFixed(
+            2
+          )}ms\n\n`;
+          contentDiv.textContent +=
+            'RE2 executed safely without exponential backtracking!';
+        } catch (error) {
+          contentDiv.textContent += `\nError: ${error.message}`;
+          if (error.message.includes('Invalid regular expression')) {
+            contentDiv.textContent +=
+              '\n\nNote: RE2 rejects patterns that could cause ReDoS attacks.';
+          }
+        }
+      };
+
+      function showResult(content, isError = false) {
+        const resultDiv = document.getElementById('result');
+        const contentDiv = document.getElementById('resultContent');
+
+        resultDiv.style.display = 'block';
+        contentDiv.textContent = content;
+
+        if (isError) {
+          resultDiv.classList.add('error');
+        } else {
+          resultDiv.classList.remove('error');
+        }
+      }
+
+      console.log('RE2 WASM module loaded successfully!');
+    </script>
+  </body>
+</html>

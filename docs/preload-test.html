@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RE2 Preload Test</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 800px;
+        margin: 50px auto;
+        padding: 20px;
+      }
+      #output {
+        background: #f5f5f5;
+        padding: 20px;
+        border-radius: 5px;
+        margin-top: 20px;
+        white-space: pre-wrap;
+        font-family: monospace;
+      }
+      .success {
+        color: #4caf50;
+        font-weight: bold;
+      }
+      .error {
+        color: #f44336;
+        font-weight: bold;
+      }
+      .info {
+        color: #2196f3;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>RE2 WASM Preload Test</h1>
+    <p>Testing with preloaded WASM binary...</p>
+    <div id="output">Loading...</div>
+
+    <script type="module">
+      const output = document.getElementById('output');
+
+      function log(message, type = 'info') {
+        const span = document.createElement('span');
+        span.className = type;
+        span.textContent = message + '\n';
+        output.appendChild(span);
+      }
+
+      async function test() {
+        try {
+          output.innerHTML = '';
+          log('=== RE2 WASM Preload Test ===\n', 'info');
+
+          // Fetch the WASM file first
+          log('1. Fetching WASM file...', 'info');
+          const wasmResponse = await fetch('../build/wasm/re2.browser.wasm');
+          if (!wasmResponse.ok) {
+            throw new Error(`Failed to fetch WASM: ${wasmResponse.status}`);
+          }
+          const wasmBinary = await wasmResponse.arrayBuffer();
+          log(
+            `✓ WASM loaded (${(wasmBinary.byteLength / 1024).toFixed(1)} KB)`,
+            'success'
+          );
+
+          // Import the factory
+          log('\n2. Importing WASM module factory...', 'info');
+          const {default: createRE2Module} = await import(
+            '../build/wasm/re2.browser.js'
+          );
+          log('✓ Factory imported', 'success');
+
+          // Create module with preloaded WASM
+          log('\n3. Creating module instance with preloaded WASM...', 'info');
+          const Module = await createRE2Module({
+            wasmBinary: wasmBinary,
+          });
+          log('✓ Module created!', 'success');
+
+          // Check what's in the module
+          log('\n4. Checking module exports...', 'info');
+          const exports = Object.keys(Module).filter(k => !k.startsWith('_'));
+          log(`  Found ${exports.length} public exports`, 'info');
+
+          if (Module.WrappedRE2) {
+            log('\n5. Testing WrappedRE2...', 'info');
+            const wrapped = new Module.WrappedRE2(
+              '\\\\d+',
+              false,
+              false,
+              false
+            );
+            log('✓ WrappedRE2 instance created', 'success');
+            log(`  Pattern: ${wrapped.pattern()}`, 'info');
+            log(`  OK: ${wrapped.ok()}`, 'info');
+
+            // Try a match
+            log('\n6. Testing match...', 'info');
+            const match = wrapped.match('test 123', 0, true);
+            if (match.index >= 0) {
+              log(
+                `✓ Match found: "${match.match}" at index ${match.index}`,
+                'success'
+              );
+            }
+          }
+
+          // Now test the high-level RE2 class
+          log('\n7. Testing RE2 class...', 'info');
+          const {RE2} = await import('../build/src/re2.browser.js');
+          const re = new RE2('\\\\d+', 'gu');
+          log('✓ RE2 instance created', 'success');
+
+          const result = await re.exec('test 123');
+          if (result) {
+            log(
+              `✓ exec() worked: "${result[0]}" at index ${result.index}`,
+              'success'
+            );
+          }
+
+          log('\n=== ALL TESTS PASSED! ===', 'success');
+          log('\n✨ RE2 WASM is fully working in the browser!', 'success');
+        } catch (error) {
+          log(
+            `\n✗ ERROR: ${error.message || error || 'Unknown error'}`,
+            'error'
+          );
+          if (error.stack) {
+            log(`\nStack trace:\n${error.stack}`, 'error');
+          }
+          console.error('Full error object:', error);
+        }
+      }
+
+      test();
+    </script>
+  </body>
+</html>

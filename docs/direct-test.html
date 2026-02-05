@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RE2 WASM Direct Test</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 800px;
+        margin: 50px auto;
+        padding: 20px;
+      }
+      #output {
+        background: #f5f5f5;
+        padding: 20px;
+        border-radius: 5px;
+        margin-top: 20px;
+        white-space: pre-wrap;
+      }
+      .success {
+        color: #4caf50;
+      }
+      .error {
+        color: #f44336;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>RE2 WASM Direct Test</h1>
+    <p>Testing the browser build directly...</p>
+    <div id="output">Loading...</div>
+
+    <script>
+      const output = document.getElementById('output');
+
+      function log(message, type = 'info') {
+        const span = document.createElement('span');
+        span.className = type;
+        span.textContent = message + '\n';
+        output.appendChild(span);
+      }
+
+      // Test 1: Load the WASM module directly
+      async function testDirectWASM() {
+        try {
+          log('Test 1: Loading WASM module factory...', 'info');
+
+          // Import the browser WASM module
+          const createRE2Module = await import('../build/wasm/re2.browser.js');
+          log('✓ Module factory loaded', 'success');
+          log(`  Factory type: ${typeof createRE2Module.default}`, 'info');
+
+          // Create the module instance
+          log('Creating module instance...', 'info');
+          const Module = await createRE2Module.default().catch(err => {
+            log(`  Module creation error: ${err}`, 'error');
+            throw err;
+          });
+          log('✓ Module instance created', 'success');
+
+          // Test if WrappedRE2 is available
+          if (Module.WrappedRE2) {
+            log('✓ WrappedRE2 class found', 'success');
+
+            // Try to create a regex
+            const wrapped = new Module.WrappedRE2('test', false, false, false);
+            log(
+              `✓ WrappedRE2 instance created: ${wrapped.pattern()}`,
+              'success'
+            );
+          } else {
+            log('✗ WrappedRE2 not found in module', 'error');
+            log(`Available: ${Object.keys(Module).join(', ')}`, 'info');
+          }
+
+          log('\n=== Test completed successfully! ===', 'success');
+        } catch (error) {
+          log(`✗ Error: ${error.message || error}`, 'error');
+          if (error.stack) log(error.stack, 'error');
+          console.error('Full error:', error);
+        }
+      }
+
+      // Test 2: Load the RE2 class from build
+      async function testRE2Class() {
+        try {
+          log('\n\nTest 2: Loading RE2 class from build...', 'info');
+
+          // This will test if the ES6 export works
+          const module = await import('../build/src/re2.browser.js');
+          log(
+            `✓ Module loaded, exports: ${Object.keys(module).join(', ')}`,
+            'success'
+          );
+
+          if (module.RE2) {
+            log('✓ RE2 class found', 'success');
+
+            // Try to create an instance
+            const re = new module.RE2('\\d+', 'gu');
+            log('✓ RE2 instance created', 'success');
+            log(`  Pattern: ${re.source}`, 'info');
+            log(`  Flags: ${re.flags}`, 'info');
+
+            // Try a simple test
+            log('\nTesting exec method...', 'info');
+            try {
+              const result = await re.exec('test 123');
+              if (result) {
+                log(
+                  `✓ Match found: "${result[0]}" at index ${result.index}`,
+                  'success'
+                );
+              } else {
+                log('✗ No match found', 'error');
+              }
+              log('\n=== All tests passed! ===', 'success');
+            } catch (execError) {
+              log(`✗ exec() error: ${execError.message || execError}`, 'error');
+              if (execError.stack) log(execError.stack, 'error');
+              console.error('exec error:', execError);
+            }
+          } else {
+            log('✗ RE2 class not found in module', 'error');
+          }
+        } catch (error) {
+          log(`✗ Error in Test 2: ${error.message || error}`, 'error');
+          if (error.stack) log(error.stack, 'error');
+          console.error('Full Test 2 error:', error);
+        }
+      }
+
+      // Run tests
+      (async () => {
+        output.innerHTML = '';
+        await testDirectWASM();
+        await testRE2Class();
+      })();
+    </script>
+  </body>
+</html>

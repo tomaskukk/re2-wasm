@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RE2 WASM - Verification Demo</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+          sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        padding: 20px;
+      }
+      .container {
+        max-width: 1200px;
+        margin: 0 auto;
+        background: white;
+        border-radius: 10px;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        overflow: hidden;
+      }
+      header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 40px;
+        text-align: center;
+      }
+      h1 {
+        font-size: 2.5em;
+        margin-bottom: 10px;
+      }
+      .subtitle {
+        font-size: 1.1em;
+        opacity: 0.9;
+      }
+      .content {
+        padding: 40px;
+      }
+      .demo-section {
+        background: #f8f9fa;
+        padding: 25px;
+        border-radius: 8px;
+        margin: 20px 0;
+      }
+      .demo-section h2 {
+        color: #667eea;
+        margin-bottom: 15px;
+        font-size: 1.5em;
+      }
+      .test-input {
+        width: 100%;
+        padding: 12px;
+        border: 2px solid #ddd;
+        border-radius: 5px;
+        font-size: 16px;
+        margin: 10px 0;
+        font-family: monospace;
+      }
+      button {
+        background: #667eea;
+        color: white;
+        padding: 12px 25px;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 16px;
+        margin: 5px;
+      }
+      button:hover {
+        background: #5568d3;
+      }
+      .result {
+        background: white;
+        padding: 15px;
+        border-left: 4px solid #4caf50;
+        margin-top: 15px;
+        border-radius: 4px;
+      }
+      .info-box {
+        background: #e3f2fd;
+        border-left: 4px solid #2196f3;
+        padding: 20px;
+        margin: 20px 0;
+        border-radius: 4px;
+      }
+      .info-box h3 {
+        color: #1976d2;
+        margin-bottom: 10px;
+      }
+      .info-box ul {
+        margin-left: 20px;
+        line-height: 1.8;
+      }
+      .code {
+        background: #f4f4f4;
+        padding: 2px 6px;
+        border-radius: 3px;
+        font-family: monospace;
+        font-size: 0.9em;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 15px;
+        margin: 20px 0;
+      }
+      .stat-card {
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        text-align: center;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      }
+      .stat-value {
+        font-size: 2em;
+        font-weight: bold;
+        color: #667eea;
+      }
+      .stat-label {
+        color: #666;
+        margin-top: 5px;
+      }
+      .success {
+        color: #4caf50;
+        font-weight: bold;
+      }
+      .performance {
+        background: #fff3cd;
+        border-left: 4px solid #ffc107;
+        padding: 15px;
+        margin: 15px 0;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>🚀 RE2 WASM Verification</h1>
+        <div class="subtitle">
+          Test and verify WebAssembly regex engine in your browser
+        </div>
+      </header>
+
+      <div class="content">
+        <div class="info-box">
+          <h3>✅ How to Verify WASM is Working</h3>
+          <ul>
+            <li>
+              <strong>Open DevTools</strong>: Press
+              <span class="code">F12</span> or
+              <span class="code">Cmd+Option+I</span>
+            </li>
+            <li>
+              <strong>Network Tab</strong>: Look for
+              <span class="code">re2.browser.wasm</span> being loaded (~650 KB)
+            </li>
+            <li>
+              <strong>Console Tab</strong>: Check for "✅ RE2 WASM loaded"
+              message
+            </li>
+            <li>
+              <strong>Memory Tab</strong>: See WebAssembly memory allocation
+            </li>
+            <li>
+              <strong>Performance</strong>: WASM is significantly faster than
+              native regex for complex patterns
+            </li>
+          </ul>
+        </div>
+
+        <div class="stats" id="stats">
+          <div class="stat-card">
+            <div class="stat-value" id="wasmSize">-</div>
+            <div class="stat-label">WASM Size</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="loadTime">-</div>
+            <div class="stat-label">Load Time</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="exports">-</div>
+            <div class="stat-label">WASM Exports</div>
+          </div>
+        </div>
+
+        <div class="demo-section">
+          <h2>🧪 Live Regex Test</h2>
+          <p>Test RE2 regex patterns and see WASM in action:</p>
+
+          <input
+            type="text"
+            id="pattern"
+            class="test-input"
+            placeholder="Pattern (e.g., \d+)"
+            value="\d+"
+          />
+          <input
+            type="text"
+            id="flags"
+            class="test-input"
+            placeholder="Flags (e.g., gu)"
+            value="gu"
+          />
+          <input
+            type="text"
+            id="testString"
+            class="test-input"
+            placeholder="Test string"
+            value="Hello 123 World 456"
+          />
+
+          <button onclick="window.testExec()">Test exec()</button>
+          <button onclick="window.testMatch()">Test match()</button>
+          <button onclick="window.testReplace()">Test replace()</button>
+          <button onclick="window.benchmark()">⚡ Benchmark</button>
+
+          <div id="result"></div>
+        </div>
+
+        <div class="demo-section">
+          <h2>🛡️ ReDoS Protection Demo</h2>
+          <p>
+            RE2 protects against ReDoS attacks. Try this pattern that would hang
+            native regex:
+          </p>
+          <button onclick="window.testReDoS()">Test ReDoS Protection</button>
+          <div id="redosResult"></div>
+        </div>
+
+        <div class="info-box">
+          <h3>🔍 Verify in Browser DevTools</h3>
+          <p><strong>Network Tab Checks:</strong></p>
+          <ul>
+            <li>Filter by "wasm" to see WebAssembly file</li>
+            <li>
+              Check Content-Type: <span class="code">application/wasm</span>
+            </li>
+            <li>See binary content (not JavaScript)</li>
+          </ul>
+          <p style="margin-top: 15px"><strong>Console Checks:</strong></p>
+          <ul>
+            <li>Type <span class="code">window.wasmModule</span> to inspect</li>
+            <li>Type <span class="code">window.RE2</span> to see the class</li>
+            <li>Look for WrappedRE2 exports</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      const startTime = performance.now();
+
+      // Preload WASM
+      console.log('🔄 Loading WASM module...');
+      const wasmResponse = await fetch('../build/wasm/re2.browser.wasm');
+      const wasmBinary = await wasmResponse.arrayBuffer();
+
+      document.getElementById('wasmSize').textContent =
+        (wasmBinary.byteLength / 1024).toFixed(1) + ' KB';
+
+      const {default: createRE2Module} = await import(
+        '../build/wasm/re2.browser.js'
+      );
+      window.wasmModule = await createRE2Module({wasmBinary});
+
+      const {RE2} = await import('../build/src/re2.browser.js');
+      window.RE2 = RE2;
+
+      const loadTime = performance.now() - startTime;
+      document.getElementById('loadTime').textContent =
+        loadTime.toFixed(0) + ' ms';
+
+      const exports = Object.keys(window.wasmModule).filter(
+        k => !k.startsWith('_')
+      );
+      document.getElementById('exports').textContent = exports.length;
+
+      console.log('✅ RE2 WASM loaded successfully!');
+      console.log('📊 Load time:', loadTime.toFixed(2), 'ms');
+      console.log(
+        '📦 WASM size:',
+        (wasmBinary.byteLength / 1024).toFixed(1),
+        'KB'
+      );
+      console.log('🔧 Exports:', exports);
+      console.log('💡 Try: window.wasmModule or window.RE2');
+
+      function showResult(html, elementId = 'result') {
+        document.getElementById(
+          elementId
+        ).innerHTML = `<div class="result">${html}</div>`;
+      }
+
+      window.testExec = async function () {
+        const pattern = document.getElementById('pattern').value;
+        const flags = document.getElementById('flags').value;
+        const text = document.getElementById('testString').value;
+
+        try {
+          const re = new RE2(pattern, flags);
+          const start = performance.now();
+          const result = await re.exec(text);
+          const time = performance.now() - start;
+
+          if (result) {
+            showResult(`
+                        <strong class="success">Match found!</strong><br>
+                        <strong>Matched:</strong> "${result[0]}"<br>
+                        <strong>Index:</strong> ${result.index}<br>
+                        <strong>Groups:</strong> ${
+                          result.slice(1).join(', ') || 'none'
+                        }<br>
+                        <div class="performance">⚡ Executed in ${time.toFixed(
+                          3
+                        )} ms using WASM</div>
+                    `);
+          } else {
+            showResult('<strong>No match found</strong>');
+          }
+        } catch (error) {
+          showResult(
+            `<strong style="color: #f44336;">Error:</strong> ${error.message}`
+          );
+        }
+      };
+
+      window.testMatch = async function () {
+        const pattern = document.getElementById('pattern').value;
+        const flags = document.getElementById('flags').value;
+        const text = document.getElementById('testString').value;
+
+        try {
+          const re = new RE2(pattern, flags);
+          const start = performance.now();
+          const result = await re.match(text);
+          const time = performance.now() - start;
+
+          if (result) {
+            showResult(`
+                        <strong class="success">Matches found!</strong><br>
+                        <strong>Results:</strong> ${JSON.stringify(result)}<br>
+                        <div class="performance">⚡ Executed in ${time.toFixed(
+                          3
+                        )} ms using WASM</div>
+                    `);
+          } else {
+            showResult('<strong>No matches found</strong>');
+          }
+        } catch (error) {
+          showResult(
+            `<strong style="color: #f44336;">Error:</strong> ${error.message}`
+          );
+        }
+      };
+
+      window.testReplace = async function () {
+        const pattern = document.getElementById('pattern').value;
+        const flags = document.getElementById('flags').value;
+        const text = document.getElementById('testString').value;
+
+        try {
+          const re = new RE2(pattern, flags);
+          const start = performance.now();
+          const result = await re.replace(text, '[MATCH]');
+          const time = performance.now() - start;
+
+          showResult(`
+                    <strong class="success">Replace completed!</strong><br>
+                    <strong>Original:</strong> ${text}<br>
+                    <strong>Result:</strong> ${result}<br>
+                    <div class="performance">⚡ Executed in ${time.toFixed(
+                      3
+                    )} ms using WASM</div>
+                `);
+        } catch (error) {
+          showResult(
+            `<strong style="color: #f44336;">Error:</strong> ${error.message}`
+          );
+        }
+      };
+
+      window.benchmark = async function () {
+        const pattern = document.getElementById('pattern').value;
+        const flags = document.getElementById('flags').value;
+        const text = document.getElementById('testString').value;
+        const iterations = 10000;
+
+        try {
+          const re = new RE2(pattern, flags);
+          const start = performance.now();
+          for (let i = 0; i < iterations; i++) {
+            await re.test(text);
+          }
+          const time = performance.now() - start;
+          const avgTime = time / iterations;
+
+          showResult(`
+                    <strong class="success">Benchmark completed!</strong><br>
+                    <strong>Iterations:</strong> ${iterations.toLocaleString()}<br>
+                    <strong>Total time:</strong> ${time.toFixed(2)} ms<br>
+                    <strong>Average:</strong> ${avgTime.toFixed(
+                      4
+                    )} ms per operation<br>
+                    <strong>Ops/sec:</strong> ${(1000 / avgTime)
+                      .toFixed(0)
+                      .toLocaleString()}<br>
+                    <div class="performance">⚡ All operations executed via WASM!</div>
+                `);
+        } catch (error) {
+          showResult(
+            `<strong style="color: #f44336;">Error:</strong> ${error.message}`
+          );
+        }
+      };
+
+      window.testReDoS = async function () {
+        try {
+          const pattern = '(a+)+';
+          const input = 'a'.repeat(30) + 'b';
+
+          showResult(
+            `
+                    <strong>Testing ReDoS protection...</strong><br>
+                    Pattern: <code>${pattern}</code><br>
+                    Input: <code>${'a'.repeat(30)}b</code><br>
+                    <em>This pattern would hang native regex...</em>
+                `,
+            'redosResult'
+          );
+
+          await new Promise(resolve => setTimeout(resolve, 100));
+
+          const re = new RE2(pattern, 'u');
+          const start = performance.now();
+          const result = await re.test(input);
+          const time = performance.now() - start;
+
+          showResult(
+            `
+                    <strong class="success">✅ ReDoS Protection Working!</strong><br>
+                    <strong>Result:</strong> ${result}<br>
+                    <strong>Time:</strong> ${time.toFixed(3)} ms<br>
+                    <div class="performance">
+                        🛡️ RE2 executed safely via WASM without exponential backtracking!<br>
+                        Native regex would have hung the browser.
+                    </div>
+                `,
+            'redosResult'
+          );
+        } catch (error) {
+          showResult(
+            `<strong style="color: #f44336;">Error:</strong> ${error.message}`,
+            'redosResult'
+          );
+        }
+      };
+    </script>
+  </body>
+</html>

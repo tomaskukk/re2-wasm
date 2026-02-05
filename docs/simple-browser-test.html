@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RE2 WASM Simple Test</title>
+    <style>
+      body {
+        font-family: 'Courier New', monospace;
+        max-width: 800px;
+        margin: 50px auto;
+        padding: 20px;
+        background: #f5f5f5;
+      }
+      .test {
+        background: white;
+        padding: 15px;
+        margin: 10px 0;
+        border-left: 4px solid #ddd;
+      }
+      .test.pass {
+        border-left-color: #4caf50;
+      }
+      .test.fail {
+        border-left-color: #f44336;
+      }
+      .test.running {
+        border-left-color: #2196f3;
+      }
+      h1 {
+        color: #333;
+      }
+      code {
+        background: #f0f0f0;
+        padding: 2px 6px;
+        border-radius: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>RE2 WASM Browser Test Suite</h1>
+    <p>
+      This page runs simple tests to verify the browser build works correctly.
+    </p>
+    <div id="results"></div>
+
+    <script type="module">
+      // Preload WASM for browser compatibility
+      const wasmResponse = await fetch('../build/wasm/re2.browser.wasm');
+      const wasmBinary = await wasmResponse.arrayBuffer();
+      const {default: createRE2Module} = await import(
+        '../build/wasm/re2.browser.js'
+      );
+      await createRE2Module({wasmBinary});
+
+      // Now import RE2
+      const {RE2} = await import('../build/src/re2.browser.js');
+
+      const results = document.getElementById('results');
+
+      function addResult(name, status, message) {
+        const div = document.createElement('div');
+        div.className = `test ${status}`;
+        div.innerHTML = `
+                <strong>${
+                  status === 'pass' ? '✓' : status === 'fail' ? '✗' : '○'
+                } ${name}</strong><br>
+                ${message}
+            `;
+        results.appendChild(div);
+      }
+
+      async function runTests() {
+        console.log('Starting RE2 WASM browser tests...');
+
+        // Test 1: Basic construction
+        try {
+          addResult(
+            'Test 1: Constructor',
+            'running',
+            'Testing RE2 construction...'
+          );
+          const re = new RE2('test', 'u');
+          addResult(
+            'Test 1: Constructor',
+            'pass',
+            'RE2 instance created successfully'
+          );
+        } catch (error) {
+          addResult('Test 1: Constructor', 'fail', `Error: ${error.message}`);
+          return; // Stop if basic construction fails
+        }
+
+        // Test 2: exec() method
+        try {
+          addResult('Test 2: exec()', 'running', 'Testing exec() method...');
+          const re = new RE2('\\d+', 'gu');
+          const result = await re.exec('test 123 abc');
+          if (result && result[0] === '123' && result.index === 5) {
+            addResult(
+              'Test 2: exec()',
+              'pass',
+              `Result: ${JSON.stringify(result)}`
+            );
+          } else {
+            addResult(
+              'Test 2: exec()',
+              'fail',
+              `Unexpected result: ${JSON.stringify(result)}`
+            );
+          }
+        } catch (error) {
+          addResult('Test 2: exec()', 'fail', `Error: ${error.message}`);
+        }
+
+        // Test 3: test() method
+        try {
+          addResult('Test 3: test()', 'running', 'Testing test() method...');
+          const re = new RE2('hello', 'iu');
+          const result1 = await re.test('Hello World');
+          const result2 = await re.test('Goodbye');
+          if (result1 === true && result2 === false) {
+            addResult(
+              'Test 3: test()',
+              'pass',
+              'Match detection works correctly'
+            );
+          } else {
+            addResult(
+              'Test 3: test()',
+              'fail',
+              `Unexpected results: ${result1}, ${result2}`
+            );
+          }
+        } catch (error) {
+          addResult('Test 3: test()', 'fail', `Error: ${error.message}`);
+        }
+
+        // Test 4: match() method
+        try {
+          addResult('Test 4: match()', 'running', 'Testing match() method...');
+          const re = new RE2('\\d+', 'gu');
+          const result = await re.match('a1b2c3');
+          if (
+            result &&
+            result.length === 3 &&
+            result[0] === '1' &&
+            result[1] === '2' &&
+            result[2] === '3'
+          ) {
+            addResult(
+              'Test 4: match()',
+              'pass',
+              `Found matches: ${result.join(', ')}`
+            );
+          } else {
+            addResult(
+              'Test 4: match()',
+              'fail',
+              `Unexpected result: ${JSON.stringify(result)}`
+            );
+          }
+        } catch (error) {
+          addResult('Test 4: match()', 'fail', `Error: ${error.message}`);
+        }
+
+        // Test 5: replace() method
+        try {
+          addResult(
+            'Test 5: replace()',
+            'running',
+            'Testing replace() method...'
+          );
+          const re = new RE2('\\d+', 'gu');
+          const result = await re.replace('a1b2c3', 'X');
+          if (result === 'aXbXcX') {
+            addResult('Test 5: replace()', 'pass', `Result: "${result}"`);
+          } else {
+            addResult(
+              'Test 5: replace()',
+              'fail',
+              `Expected "aXbXcX", got "${result}"`
+            );
+          }
+        } catch (error) {
+          addResult('Test 5: replace()', 'fail', `Error: ${error.message}`);
+        }
+
+        // Test 6: search() method
+        try {
+          addResult(
+            'Test 6: search()',
+            'running',
+            'Testing search() method...'
+          );
+          const re = new RE2('world', 'iu');
+          const result = await re.search('Hello World');
+          if (result === 6) {
+            addResult('Test 6: search()', 'pass', `Found at index: ${result}`);
+          } else {
+            addResult('Test 6: search()', 'fail', `Expected 6, got ${result}`);
+          }
+        } catch (error) {
+          addResult('Test 6: search()', 'fail', `Error: ${error.message}`);
+        }
+
+        // Test 7: split() method
+        try {
+          addResult('Test 7: split()', 'running', 'Testing split() method...');
+          const re = new RE2(',\\s*', 'u');
+          const result = await re.split('a, b,c,  d');
+          if (result.length === 4 && result[0] === 'a' && result[3] === 'd') {
+            addResult(
+              'Test 7: split()',
+              'pass',
+              `Result: [${result.join(', ')}]`
+            );
+          } else {
+            addResult(
+              'Test 7: split()',
+              'fail',
+              `Unexpected result: ${JSON.stringify(result)}`
+            );
+          }
+        } catch (error) {
+          addResult('Test 7: split()', 'fail', `Error: ${error.message}`);
+        }
+
+        // Test 8: Named groups
+        try {
+          addResult(
+            'Test 8: Named Groups',
+            'running',
+            'Testing named capture groups...'
+          );
+          const re = new RE2(
+            '(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})',
+            'u'
+          );
+          const result = await re.exec('2024-03-15');
+          if (
+            result &&
+            result.groups &&
+            result.groups.year === '2024' &&
+            result.groups.month === '03' &&
+            result.groups.day === '15'
+          ) {
+            addResult(
+              'Test 8: Named Groups',
+              'pass',
+              `Groups: ${JSON.stringify(result.groups)}`
+            );
+          } else {
+            addResult(
+              'Test 8: Named Groups',
+              'fail',
+              `Unexpected groups: ${JSON.stringify(result?.groups)}`
+            );
+          }
+        } catch (error) {
+          addResult('Test 8: Named Groups', 'fail', `Error: ${error.message}`);
+        }
+
+        // Test 9: Unicode mode requirement
+        try {
+          addResult(
+            'Test 9: Unicode Mode',
+            'running',
+            'Testing unicode mode requirement...'
+          );
+          try {
+            const re = new RE2('test'); // Missing 'u' flag
+            addResult(
+              'Test 9: Unicode Mode',
+              'fail',
+              'Should have thrown error for missing unicode flag'
+            );
+          } catch (e) {
+            if (e.message.includes('unicode')) {
+              addResult(
+                'Test 9: Unicode Mode',
+                'pass',
+                'Correctly requires unicode flag'
+              );
+            } else {
+              addResult(
+                'Test 9: Unicode Mode',
+                'fail',
+                `Wrong error: ${e.message}`
+              );
+            }
+          }
+        } catch (error) {
+          addResult(
+            'Test 9: Unicode Mode',
+            'fail',
+            `Unexpected error: ${error.message}`
+          );
+        }
+
+        // Test 10: Flags preservation
+        try {
+          addResult('Test 10: Flags', 'running', 'Testing flag properties...');
+          const re = new RE2('test', 'gimu');
+          if (
+            re.global &&
+            re.ignoreCase &&
+            re.multiline &&
+            re.unicode &&
+            re.flags === 'gimu'
+          ) {
+            addResult('Test 10: Flags', 'pass', `Flags: ${re.flags}`);
+          } else {
+            addResult('Test 10: Flags', 'fail', `Flag mismatch: ${re.flags}`);
+          }
+        } catch (error) {
+          addResult('Test 10: Flags', 'fail', `Error: ${error.message}`);
+        }
+
+        console.log('All tests completed!');
+      }
+
+      // Run tests when page loads
+      window.addEventListener('load', runTests);
+    </script>
+  </body>
+</html>

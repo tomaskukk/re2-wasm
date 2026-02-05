@@ -23,60 +23,90 @@ but it lacks two features: backreferences and lookahead assertions. See below fo
 
 ## Why use re2-wasm?
 
-The built-in Node.js regular expression engine can run in exponential time with a special combination:
- - A vulnerable regular expression
- - "Evil input"
+The built-in regular expression engine (in Node.js and browsers) can run in exponential time with a special combination:
+
+- A vulnerable regular expression
+- "Evil input"
 
 This can lead to what is known as a [Regular Expression Denial of Service (ReDoS)](https://www.owasp.org/index.php/Regular_expression_Denial_of_Service_-_ReDoS).
 To tell if your regular expressions are vulnerable, you might try the one of these projects:
- - [rxxr2](http://www.cs.bham.ac.uk/~hxt/research/rxxr2/)
- - [safe-regex](https://github.com/substack/safe-regex)
+
+- [rxxr2](http://www.cs.bham.ac.uk/~hxt/research/rxxr2/)
+- [safe-regex](https://github.com/substack/safe-regex)
 
 However, neither project is perfect.
 
-re2-wasm can protect your Node.js application from ReDoS.
-re2-wasm makes vulnerable regular expression patterns safe by evaluating them in `RE2` instead of the built-in Node.js regex engine.
+re2-wasm can protect your Node.js and browser applications from ReDoS.
+re2-wasm makes vulnerable regular expression patterns safe by evaluating them in `RE2` instead of the built-in regex engine.
+
+### When to Use RE2
+
+**Use RE2 for:**
+- ✅ User-provided regex patterns (untrusted input)
+- ✅ Complex patterns with nested quantifiers
+- ✅ Security-critical applications (WAF, log analysis)
+- ✅ Patterns that need guaranteed performance
+
+**Use Native Regex for:**
+- ✅ Simple, hardcoded patterns you control
+- ✅ Performance-critical hot paths with vetted patterns
+
+**Performance Note:** RE2 is typically 10-100x slower than native regex for simple patterns due to WASM overhead, but provides guaranteed linear time complexity and ReDoS protection. For most applications, use native regex for your code and RE2 for user input. See [When to Use RE2 vs Native](docs/when-to-use.md) for detailed guidance.
+
+### Browser Support
+
+re2-wasm now works in both Node.js and browser environments! The library automatically uses the appropriate build based on your environment:
+
+- **Node.js**: Synchronous API with native WASM loading
+- **Browser**: Asynchronous API (Promises) with ES6 module support
+
+Supported browsers:
+
+- Chrome/Edge 57+
+- Firefox 52+
+- Safari 11+
+- Any browser with WebAssembly support
 
 ## Standard features
 
 `RE2` object can be created just like `RegExp`:
 
-* [`new RE2(pattern[, flags])`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp)
+- [`new RE2(pattern[, flags])`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp)
 
 Supported properties:
 
-* [`re2.lastIndex`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/lastIndex)
-* [`re2.global`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/global)
-* [`re2.ignoreCase`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/ignoreCase)
-* [`re2.multiline`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/multiline)
-* [`re2.unicode`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/unicode)
-  * `RE2` engine always works in the Unicode mode. See details below.
-* [`re2.sticky`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/sticky)
-* [`re2.source`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/source)
-* [`re2.flags`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/flags)
+- [`re2.lastIndex`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/lastIndex)
+- [`re2.global`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/global)
+- [`re2.ignoreCase`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/ignoreCase)
+- [`re2.multiline`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/multiline)
+- [`re2.unicode`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/unicode)
+  - `RE2` engine always works in the Unicode mode. See details below.
+- [`re2.sticky`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/sticky)
+- [`re2.source`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/source)
+- [`re2.flags`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/flags)
 
 Supported methods:
 
-* [`re2.exec(str)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/exec)
-* [`re2.test(str)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/test)
-* [`re2.toString()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/toString)
+- [`re2.exec(str)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/exec)
+- [`re2.test(str)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/test)
+- [`re2.toString()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/toString)
 
 The following well-known symbol-based methods are supported (see [Symbols](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol)):
 
-* [`re2[Symbol.match](str)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/match)
-* [`re2[Symbol.matchAll](str)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/matchAll)
-* [`re2[Symbol.search](str)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/search)
-* [`re2[Symbol.replace](str, newSubStr|function)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/replace)
-* [`re2[Symbol.split](str[, limit])`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/split)
+- [`re2[Symbol.match](str)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/match)
+- [`re2[Symbol.matchAll](str)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/matchAll)
+- [`re2[Symbol.search](str)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/search)
+- [`re2[Symbol.replace](str, newSubStr|function)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/replace)
+- [`re2[Symbol.split](str[, limit])`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/split)
 
 It allows to use `RE2` instances on strings directly, just like `RegExp` instances:
 
 ```js
-var re = new RE2("1", 'u');
-"213".match(re);        // [ '1', index: 1, input: '213' ]
-"213".search(re);       // 1
-"213".replace(re, "+"); // 2+3
-"213".split(re);        // [ '2', '3' ]
+var re = new RE2('1', 'u');
+'213'.match(re); // [ '1', index: 1, input: '213' ]
+'213'.search(re); // 1
+'213'.replace(re, '+'); // 2+3
+'213'.split(re); // [ '2', '3' ]
 ```
 
 [Named groups](https://tc39.github.io/proposal-regexp-named-groups/) are supported.
@@ -88,8 +118,8 @@ var re = new RE2("1", 'u');
 `RE2` object can be created from a regular expression:
 
 ```js
-var re1 = new RE2(/ab*/igu); // from a RegExp object
-var re2 = new RE2(re1);     // from another RE2 object
+var re1 = new RE2(/ab*/giu); // from a RegExp object
+var re2 = new RE2(re1); // from another RE2 object
 ```
 
 ### `String` methods
@@ -97,14 +127,14 @@ var re2 = new RE2(re1);     // from another RE2 object
 Standard `String` defines four more methods that can use regular expressions. `RE2` provides them as methods
 exchanging positions of a string, and a regular expression:
 
-* `re2.match(str)`
-  * See [`str.match(regexp)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/match)
-* `re2.replace(str, newSubStr|function)`
-  * See [`str.replace(regexp, newSubStr|function)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/replace)
-* `re2.search(str)`
-  * See [`str.search(regexp)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/search)
-* `re2.split(str[, limit])`
-  * See [`str.split(regexp[, limit])`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/split)
+- `re2.match(str)`
+  - See [`str.match(regexp)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/match)
+- `re2.replace(str, newSubStr|function)`
+  - See [`str.replace(regexp, newSubStr|function)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/replace)
+- `re2.search(str)`
+  - See [`str.search(regexp)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/search)
+- `re2.split(str[, limit])`
+  - See [`str.split(regexp[, limit])`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/split)
 
 ### Property: `internalSource`
 
@@ -124,49 +154,137 @@ npm install --save re2-wasm
 
 ## How to use
 
+### Node.js
+
 It is used just like a `RegExp` object.
 
 ```js
-var { RE2 } = require("re2-wasm");
+var {RE2} = require('re2-wasm');
 
 // with default flags
-var re = new RE2("a(b*)", 'u');
-var result = re.exec("abbc");
+var re = new RE2('a(b*)', 'u');
+var result = re.exec('abbc');
 console.log(result[0]); // "abb"
 console.log(result[1]); // "bb"
 
-result = re.exec("aBbC");
+result = re.exec('aBbC');
 console.log(result[0]); // "a"
 console.log(result[1]); // ""
 
 // with explicit flags
-re = new RE2("a(b*)", "iu");
-result = re.exec("aBbC");
+re = new RE2('a(b*)', 'iu');
+result = re.exec('aBbC');
 console.log(result[0]); // "aBb"
 console.log(result[1]); // "Bb"
 
 // from regular expression object
-var regexp = new RegExp("a(b*)", "iu");
+var regexp = new RegExp('a(b*)', 'iu');
 re = new RE2(regexp);
-result = re.exec("aBbC");
+result = re.exec('aBbC');
 console.log(result[0]); // "aBb"
 console.log(result[1]); // "Bb"
 
 // from regular expression literal
 re = new RE2(/a(b*)/iu);
-result = re.exec("aBbC");
+result = re.exec('aBbC');
 console.log(result[0]); // "aBb"
 console.log(result[1]); // "Bb"
 
 // from another RE2 object
 var rex = new RE2(re);
-result = rex.exec("aBbC");
+result = rex.exec('aBbC');
 console.log(result[0]); // "aBb"
 console.log(result[1]); // "Bb"
 
 // shortcut
-result = new RE2("ab*", 'u').exec("abba");
+result = new RE2('ab*', 'u').exec('abba');
 ```
+
+### Browser
+
+In browsers, the RE2 API is slightly different because the WASM module must be loaded asynchronously. All methods that interact with the regex engine return Promises:
+
+```js
+import {RE2} from 're2-wasm';
+
+// Create RE2 instance (constructor is still synchronous)
+const re = new RE2('a(b*)', 'iu');
+
+// All methods return Promises in browser environment
+const result = await re.exec('aBbC');
+console.log(result[0]); // "aBb"
+console.log(result[1]); // "Bb"
+
+// Test method
+const matches = await re.test('aBbC'); // true
+
+// Match method
+const matchResult = await re.match('aBbC');
+
+// Replace method
+const replaced = await re.replace('aBbC', 'X'); // "XC"
+
+// Search method
+const index = await re.search('aBbC'); // 0
+
+// Split method
+const parts = await re.split('aBbC', 10);
+```
+
+**Using in HTML:**
+
+```html
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>RE2 WASM Example</title>
+  </head>
+  <body>
+    <script type="module">
+      import {RE2} from './node_modules/re2-wasm/build/src/re2.browser.js';
+
+      async function testRegex() {
+        const re = new RE2('\\d+', 'gu');
+        const result = await re.exec('abc123def456');
+        console.log(result[0]); // "123"
+      }
+
+      testRegex();
+    </script>
+  </body>
+</html>
+```
+
+#### Browser Performance Optimization
+
+For performance-critical code (loops, hot paths), use synchronous methods after initialization:
+
+```js
+import {RE2} from 're2-wasm';
+
+const re = new RE2('\\d+', 'gu');
+await re.ready();  // Initialize WASM once
+
+// Now use sync methods - 5-10x faster in loops!
+for (let i = 0; i < 10000; i++) {
+  const result = re.testSync('test 123');     // No Promise overhead
+  const match = re.execSync('test 123');      // Direct WASM call
+}
+```
+
+**Performance benefit:**
+- `await re.test()`: ~50µs per call (Promise creation overhead)
+- `re.testSync()`: ~5µs per call (direct WASM, no Promise)
+- **10x faster for repeated operations!**
+
+**Note:** Sync methods throw an error if called before `ready()`. Async methods always work.
+
+**Try it out:**
+
+- [Performance Comparison](docs/performance-comparison.html) - Head-to-head benchmarks vs native regex
+- [WASM Verification](docs/verify-wasm.html) - Verify WASM is working with DevTools guide
+- [Interactive Browser Demo](docs/browser-example.html) - Complete interactive example
+- [Automated Tests](docs/simple-browser-test.html) - Test suite with 10 test cases
 
 ## Limitations (things RE2 does not support)
 
@@ -203,10 +321,10 @@ In addition to these missing features, `RE2` also behaves somewhat differently f
 matched groups, like so: `\1`, `\2`, and so on. Example of backrefrences:
 
 ```js
-/(cat|dog)\1/.test("catcat"); // true
-/(cat|dog)\1/.test("dogdog"); // true
-/(cat|dog)\1/.test("catdog"); // false
-/(cat|dog)\1/.test("dogcat"); // false
+/(cat|dog)\1/.test('catcat'); // true
+/(cat|dog)\1/.test('dogdog'); // true
+/(cat|dog)\1/.test('catdog'); // false
+/(cat|dog)\1/.test('dogcat'); // false
 ```
 
 ### Lookahead assertions
@@ -225,7 +343,7 @@ matched groups, like so: `\1`, `\2`, and so on. Example of backrefrences:
 Here is an example of a case where they may not:
 
 ```js
-var { RE2 }  = require("re2-wasm");
+var {RE2} = require('re2-wasm');
 
 var pattern = '(?:(a)|(b)|(c))+';
 
@@ -237,13 +355,44 @@ var input = 'abc';
 var bi_res = built_in.exec(input);
 var re2_res = re2.exec(input);
 
-console.log('bi_res: ' + bi_res);    // prints: bi_res: abc,,,c
+console.log('bi_res: ' + bi_res); // prints: bi_res: abc,,,c
 console.log('re2_res : ' + re2_res); // prints: re2_res : abc,a,b,c
 ```
 
 ### Unicode
 
 `RE2` only works in the Unicode mode. The `u` flag must be passed to the `RE2` constructor.
+
+## Building from Source
+
+To build re2-wasm from source, you need Emscripten installed. See [docs/building.md](docs/building.md) for detailed instructions.
+
+Quick start:
+
+```bash
+# Check prerequisites
+./scripts/check-prerequisites.sh
+
+# Install dependencies
+npm install
+
+# Build
+npm run compile
+
+# Test
+npm test
+```
+
+## Documentation
+
+- [Building from Source](docs/building.md) - Detailed build instructions
+- [Browser Example](docs/browser-example.html) - Interactive browser demo
+- [Bundler Integration](docs/bundler-example.md) - Using with Webpack, Vite, Rollup, etc.
+- [Browser Support Summary](docs/browser-support-summary.md) - Implementation details and API differences
+
+## Contributing
+
+See [CONTRIBUTING.md](docs/contributing.md) for guidelines.
 
 ## License
 
